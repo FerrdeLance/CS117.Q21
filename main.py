@@ -2,6 +2,7 @@ import cv2
 import json
 import numpy as np
 from ultralytics import YOLO
+import datetime
 
 def load_parking_spots(filepath):
     try:
@@ -13,7 +14,7 @@ def load_parking_spots(filepath):
         return []
 
 def main():
-    # 1. Khởi tạo mô hình YOLOv8 (Tự động tải bản Nano nếu chưa có)
+    # 1. Khởi tạo mô hình YOLOv8 
     model = YOLO("yolov8l.pt")
     
     # 2. Tải tọa độ bãi đỗ xe
@@ -27,6 +28,9 @@ def main():
     # 3. Mở video (hoặc camera: cap = cv2.VideoCapture(0))
     video_path = "carpark.mp4" 
     cap = cv2.VideoCapture(video_path)
+    
+    # Biến đếm số khung hình để điều tiết việc ghi Log
+    frame_count = 0
 
     while cap.isOpened():
         ret, frame = cap.read()
@@ -44,7 +48,7 @@ def main():
             cy = int((y_min + y_max) / 2)
             car_centers.append((cx, cy))
             
-            # Vẽ chấm đỏ ở tâm xe để dễ quan sát (tùy chọn)
+            # Vẽ chấm đỏ ở tâm xe để dễ quan sát
             cv2.circle(frame, (cx, cy), 3, (0, 0, 255), -1)
 
         occupied_spots = 0
@@ -53,14 +57,11 @@ def main():
         for spot in parking_spots:
             is_occupied = False
             
-            # Kiểm tra xem có tâm xe nào nằm trong đa giác (spot) này không
             for cx, cy in car_centers:
-                # Hàm pointPolygonTest trả về >= 0 nếu điểm nằm trong hoặc trên cạnh đa giác
                 if cv2.pointPolygonTest(spot, (cx, cy), False) >= 0:
                     is_occupied = True
                     break
             
-            # Vẽ bãi đỗ xe dựa trên trạng thái
             if is_occupied:
                 color = (0, 0, 255) # Đỏ: Có xe
                 occupied_spots += 1
@@ -69,10 +70,19 @@ def main():
                 
             cv2.polylines(frame, [spot], isClosed=True, color=color, thickness=2)
 
-        # 5. Thống kê và hiển thị lên màn hình
+        # 5. Thống kê số lượng
         free_spots = total_spots - occupied_spots
-        
-        # Vẽ khung nền đen cho chữ dễ đọc
+
+        frame_count += 1
+        if frame_count % 150 == 0:
+            current_time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            # In ra màn hình Terminal
+            print(f"[{current_time}] Cập nhật bãi đỗ: Trống {free_spots}/{total_spots} chỗ")
+            # Ghi nối tiếp vào file text
+            with open("log_baixe.txt", "a", encoding="utf-8") as file:
+                file.write(f"{current_time}, Trong: {free_spots}, Da_do: {occupied_spots}, Tong: {total_spots}\n")
+
+        # 6. Hiển thị thông số lên màn hình Video
         cv2.rectangle(frame, (10, 10), (350, 110), (0, 0, 0), -1)
         cv2.putText(frame, f"Tong so cho: {total_spots}", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
         cv2.putText(frame, f"Da do: {occupied_spots}", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
